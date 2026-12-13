@@ -7,6 +7,12 @@ operators that allows you to invoke shell commands with convenience of Bash and 
 setup separate project for each script file, Kiln manages all of that under the hood so you can create single file
 scripts with no additional setup.
 
+### :gear: Install
+
+```shell
+go install github.com/mymmrac/kiln@latest
+```
+
 ## :jigsaw: Usage
 
 Kiln (extension .kl) files are really just simple Go files with few custom behaviors and operators:
