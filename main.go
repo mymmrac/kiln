@@ -175,7 +175,11 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 	buf.WriteString("\n")
 	buf.WriteString("func main() {\n")
 
-	data = transformShellInvocations(data)
+	data, err := transformOps(data)
+	if err != nil {
+		return nil, err
+	}
+
 	buf.Write(data)
 
 	buf.WriteString("}\n")
@@ -183,35 +187,65 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-var opMustRunCmd = []byte(">_")
+const (
+	opMustRunCmd       = ">_"
+	opMustRunCmdOutput = ">@"
+)
 
-func transformShellInvocations(data []byte) []byte {
+var ops = []string{
+	opMustRunCmd,
+	opMustRunCmdOutput,
+}
+
+func transformOps(data []byte) ([]byte, error) {
 	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
-
 	for {
-		index := bytes.Index(data, opMustRunCmd)
+		op, index := findNextOp(data)
 		if index < 0 {
 			buf.Write(data) // After op
 			break
 		} else {
 			buf.Write(data[:index]) // Before op
-			data = data[index+len(opMustRunCmd):]
+			data = data[index+len(op):]
 
 			endIndex := bytes.IndexByte(data, '\n')
 			if endIndex < 0 {
 				endIndex = len(data)
 			}
 
-			op := data[:endIndex]
+			operand := data[:endIndex]
 			data = data[endIndex:]
 
-			buf.WriteString("kiln.MustRunCmd(")
-			buf.WriteString(strconv.Quote(strings.TrimSpace(string(op))))
-			buf.WriteString(")")
+			switch op {
+			case opMustRunCmd:
+				buf.WriteString("kiln.MustRunCmd(")
+				buf.WriteString(strconv.Quote(strings.TrimSpace(string(operand))))
+				buf.WriteString(")")
+			case opMustRunCmdOutput:
+				buf.WriteString("kiln.MustRunCmdOutput(")
+				buf.WriteString(strconv.Quote(strings.TrimSpace(string(operand))))
+				buf.WriteString(")")
+			default:
+				return nil, fmt.Errorf("unknown op: %q", op)
+			}
 		}
 	}
+	return buf.Bytes(), nil
+}
 
-	return buf.Bytes()
+func findNextOp(data []byte) (string, int) {
+	firstIndex, firstOp := -1, -1
+	for i, op := range ops {
+		if idx := bytes.Index(data, []byte(op)); idx >= 0 {
+			if firstIndex < 0 || idx < firstIndex {
+				firstIndex, firstOp = idx, i
+			}
+		}
+	}
+	if firstIndex < 0 {
+		return "", -1
+	}
+	return ops[firstOp], firstIndex
 }
 
 func setCmdOutputs(cmd *cobra.Command, runCmd *exec.Cmd) *exec.Cmd {
