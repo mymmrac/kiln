@@ -190,6 +190,9 @@ func run(cmd *cobra.Command, args []string) error {
 
 	slog.InfoContext(ctx, "Run", "cmd", outputCmd.Path, "args", outputCmd.Args)
 	if err = outputCmd.Run(); err != nil {
+		if _, ok := errors.AsType[*exec.ExitError](err); ok {
+			cmd.SilenceErrors = true
+		}
 		return fmt.Errorf("run: %w", err)
 	}
 
@@ -217,6 +220,7 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 	buf.WriteString("var _ = kiln.RunCmd\n")
 	buf.WriteString("\n")
 	buf.WriteString("func main() {\n")
+	buf.WriteString("defer kiln.HandleExit()\n")
 	buf.WriteString("\n")
 
 	data, err := transformOps(data)
