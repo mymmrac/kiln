@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -47,15 +52,17 @@ func main() {
 		),
 		SilenceUsage: true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			runCtx := cmd.Context()
-
 			if len(args) == 0 {
 				return cmd.Usage()
 			}
-
-			return run(runCtx, args)
+			return run(cmd, args)
 		},
 	}
+
+	rootCmd.Flags().String("dev", "", "Run in development mode with local source")
+	rootCmd.Flags().BoolP("force", "f", false, "Force run from scratch")
+
+	_ = rootCmd.Flags().MarkHidden("dev")
 
 	if err := viper.BindPFlags(rootCmd.Flags()); err != nil {
 		slog.ErrorContext(ctx, "Bind flags", "error", err)
@@ -72,8 +79,148 @@ func main() {
 	}
 }
 
-func run(ctx context.Context, args []string) error {
-	slog.Info("Running Kiln...")
-	_, _ = ctx, args
+func run(cmd *cobra.Command, args []string) error {
+	if len(args) <= 0 {
+		return errors.New("no files provided")
+	}
+	if len(args) > 1 {
+		return fmt.Errorf("too many arguments (expected one file path, but got %d args)", len(args))
+	}
+
+	ctx := cmd.Context()
+
+	kilnFilePath := args[0]
+
+	kilnFileAbsPath, err := filepath.Abs(kilnFilePath)
+	if err != nil {
+		return fmt.Errorf("get absolute path for Kiln file: %w", err)
+	}
+
+	kilnFileName := filepath.Base(kilnFilePath)
+
+	fileName := strings.TrimSuffix(kilnFileName, filepath.Ext(kilnFileName))
+
+	kilnFile, err := os.ReadFile(kilnFilePath)
+	if err != nil {
+		return fmt.Errorf("read file: %w", err)
+	}
+
+	goFile, err := transformKilnToGo(kilnFile)
+	if err != nil {
+		return fmt.Errorf("transform Kiln to Go: %w", err)
+	}
+
+	tmpDir := filepath.Join(os.TempDir(), "kiln-"+hash(kilnFileAbsPath))
+
+	if viper.GetBool("force") {
+		err = os.RemoveAll(tmpDir)
+		if err != nil {
+			return fmt.Errorf("remove temp dir: %w", err)
+		}
+	}
+
+	err = os.MkdirAll(tmpDir, 0o750)
+	if err != nil {
+		return fmt.Errorf("create temp dir: %w", err)
+	}
+
+	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "mod", "init", "kiln-run")).Run()
+	if err != nil {
+		return fmt.Errorf("go mod init: %w", err)
+	}
+
+	goFilePath := filepath.Join(tmpDir, fileName+".go")
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Writing Go file to %s\n", goFilePath)
+
+	err = os.WriteFile(goFilePath, goFile, 0o644)
+	if err != nil {
+		return fmt.Errorf("write Go file: %w", err)
+	}
+
+	if localSource := viper.GetString("dev"); localSource != "" {
+		err = setCmdOutputs(cmd, exec.CommandContext(
+			ctx, "go", "-C", tmpDir, "mod", "edit", "-replace=github.com/mymmrac/kiln="+localSource,
+		)).Run()
+		if err != nil {
+			return fmt.Errorf("go mod edit: %w", err)
+		}
+	}
+
+	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "mod", "tidy")).Run()
+	if err != nil {
+		return fmt.Errorf("go mod tidy: %w", err)
+	}
+
+	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "fmt", ".")).Run()
+	if err != nil {
+		return fmt.Errorf("go run: %w", err)
+	}
+
+	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "run", ".")).Run()
+	if err != nil {
+		return fmt.Errorf("go run: %w", err)
+	}
+
 	return nil
+}
+
+func transformKilnToGo(data []byte) ([]byte, error) {
+	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
+
+	buf.WriteString("package main\n")
+	buf.WriteString("\n")
+	buf.WriteString("import \"github.com/mymmrac/kiln/pkg/kiln\"\n")
+	buf.WriteString("\n")
+	buf.WriteString("var _ = kiln.RunCmd\n")
+	buf.WriteString("\n")
+	buf.WriteString("func main() {\n")
+
+	data = transformShellInvocations(data)
+	buf.Write(data)
+
+	buf.WriteString("}\n")
+
+	return buf.Bytes(), nil
+}
+
+var opMustRunCmd = []byte(">_")
+
+func transformShellInvocations(data []byte) []byte {
+	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
+
+	for {
+		index := bytes.Index(data, opMustRunCmd)
+		if index < 0 {
+			buf.Write(data) // After op
+			break
+		} else {
+			buf.Write(data[:index]) // Before op
+			data = data[index+len(opMustRunCmd):]
+
+			endIndex := bytes.IndexByte(data, '\n')
+			if endIndex < 0 {
+				endIndex = len(data)
+			}
+
+			op := data[:endIndex]
+			data = data[endIndex:]
+
+			buf.WriteString("kiln.MustRunCmd(")
+			buf.WriteString(strconv.Quote(strings.TrimSpace(string(op))))
+			buf.WriteString(")")
+		}
+	}
+
+	return buf.Bytes()
+}
+
+func setCmdOutputs(cmd *cobra.Command, runCmd *exec.Cmd) *exec.Cmd {
+	runCmd.Stdout = cmd.OutOrStdout()
+	runCmd.Stderr = cmd.ErrOrStderr()
+	return runCmd
+}
+
+func hash(value string) string {
+	h := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(h[:4])
 }
