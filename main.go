@@ -144,9 +144,16 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("create temp dir: %w", err)
 	}
 
-	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "mod", "init", "kiln-run")).Run()
-	if err != nil {
-		return fmt.Errorf("go mod init: %w", err)
+	_, err = os.Stat(filepath.Join(tmpDir, "go.mod"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("stat go.mod file: %w", err)
+	}
+
+	if viper.GetBool("force") || errors.Is(err, os.ErrNotExist) {
+		err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "mod", "init", "kiln-run")).Run()
+		if err != nil {
+			return fmt.Errorf("go mod init: %w", err)
+		}
 	}
 
 	goFilePath := filepath.Join(tmpDir, fileName+".go")
@@ -361,7 +368,7 @@ func findNextOp(data []byte) (string, int) {
 }
 
 func setCmdOutputs(cmd *cobra.Command, runCmd *exec.Cmd) *exec.Cmd {
-	slog.InfoContext(cmd.Context(), "Run", "cmd", runCmd.Path, "args", runCmd.Args)
+	slog.DebugContext(cmd.Context(), "Run", "cmd", runCmd.Path, "args", runCmd.Args)
 
 	if viper.GetBool("debug") {
 		runCmd.Stdout = cmd.OutOrStdout()
