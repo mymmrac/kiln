@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -181,13 +182,19 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 	buf.WriteString("\n")
 	buf.WriteString("import \"github.com/mymmrac/kiln/pkg/kiln\"\n")
 	buf.WriteString("\n")
-	for _, imp := range imports {
-		buf.Write(imp)
+	if len(imports) > 0 {
+		buf.WriteString("import (\n")
+		for _, module := range imports {
+			buf.WriteString("\t")
+			buf.Write(module)
+			buf.WriteString("\n")
+		}
+		buf.WriteString(")\n\n")
 	}
-	buf.WriteString("\n")
 	buf.WriteString("var _ = kiln.RunCmd\n")
 	buf.WriteString("\n")
 	buf.WriteString("func main() {\n")
+	buf.WriteString("\n")
 
 	data, err := transformOps(data)
 	if err != nil {
@@ -212,11 +219,15 @@ var ops = []string{
 }
 
 // TODO: Support "module/path@version" syntax
-var importRegexp = regexp.MustCompile(`(?m)^import\s*(?:"[^"]*"|\([^)]*\))$`)
+var (
+	importRegexp       = regexp.MustCompile(`(?m)^import\s*(?:(?:(?:\w+|\.)\s*)?"[^"]*"|\([^)]*\))$`)
+	importModuleRegexp = regexp.MustCompile(`(?:(?:\w+|\.)\s*)?"[^"]+"`)
+)
 
 func extractImports(data []byte) ([][]byte, []byte) {
 	var imports [][]byte
 	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
+
 	for {
 		ix := importRegexp.FindIndex(data)
 		if len(ix) == 0 {
@@ -227,10 +238,18 @@ func extractImports(data []byte) ([][]byte, []byte) {
 		buf.Write(data[:ix[0]]) // Before import
 
 		imp := data[ix[0]:ix[1]]
-		imports = append(imports, imp)
+
+		modules := importModuleRegexp.FindAll(imp, -1)
+		for _, module := range modules {
+			imports = append(imports, bytes.TrimPrefix(module, []byte("import")))
+		}
 
 		data = data[ix[1]:]
 	}
+
+	slices.SortFunc(imports, bytes.Compare)
+	slices.CompactFunc(imports, bytes.Equal)
+
 	return imports, buf.Bytes()
 }
 
