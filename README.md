@@ -34,7 +34,9 @@ ls := kiln.Run("ls \"/etc\"")
 Supported operators:
 
 - `>_` - `func(string) string` performs shell call and returns output (stdout and stderr combined) as string
+- `>_!` - `func(string) (string, error)` same as above, but returns error instead of exiting
 - `>@` - `func(string)` - performs shell call and prints stdout and stderr into respective outputs
+- `>@!` - `func(string) error` same as above, but returns error instead of exiting
 
 All operator's operands are currently single line, also they support injecting Go expressions that produce strings
 usings `{{` and `}}` tags, for example:

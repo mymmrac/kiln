@@ -243,13 +243,24 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 }
 
 const (
+	opRunCmd           = ">_!"
 	opMustRunCmd       = ">_"
+	opRunCmdOutput     = ">@!"
 	opMustRunCmdOutput = ">@"
 )
 
 var ops = []string{
+	opRunCmd,
 	opMustRunCmd,
+	opRunCmdOutput,
 	opMustRunCmdOutput,
+}
+
+func init() {
+	// Sort ops by length, longest first
+	slices.SortStableFunc(ops, func(a, b string) int {
+		return len(b) - len(a)
+	})
 }
 
 // TODO: Support "module/path@version" syntax
@@ -307,17 +318,19 @@ func transformOps(data []byte) ([]byte, error) {
 			data = data[endIndex:]
 
 			switch op {
+			case opRunCmd:
+				buf.WriteString("kiln.RunCmd(")
 			case opMustRunCmd:
 				buf.WriteString("kiln.MustRunCmd(")
-				buf.WriteString(prepareOperand(operand))
-				buf.WriteString(")")
+			case opRunCmdOutput:
+				buf.WriteString("kiln.RunCmdOutput(")
 			case opMustRunCmdOutput:
 				buf.WriteString("kiln.MustRunCmdOutput(")
-				buf.WriteString(prepareOperand(operand))
-				buf.WriteString(")")
 			default:
 				return nil, fmt.Errorf("unknown op: %q", op)
 			}
+			buf.WriteString(prepareOperand(operand))
+			buf.WriteString(")")
 		}
 	}
 	return buf.Bytes(), nil
