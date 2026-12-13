@@ -302,11 +302,11 @@ func transformOps(data []byte) ([]byte, error) {
 			switch op {
 			case opMustRunCmd:
 				buf.WriteString("kiln.MustRunCmd(")
-				buf.WriteString(strconv.Quote(strings.TrimSpace(string(operand))))
+				buf.WriteString(prepareOperand(operand))
 				buf.WriteString(")")
 			case opMustRunCmdOutput:
 				buf.WriteString("kiln.MustRunCmdOutput(")
-				buf.WriteString(strconv.Quote(strings.TrimSpace(string(operand))))
+				buf.WriteString(prepareOperand(operand))
 				buf.WriteString(")")
 			default:
 				return nil, fmt.Errorf("unknown op: %q", op)
@@ -314,6 +314,35 @@ func transformOps(data []byte) ([]byte, error) {
 		}
 	}
 	return buf.Bytes(), nil
+}
+
+var goExpr = regexp.MustCompile(`{{(.*?)}}`)
+
+func prepareOperand(operand []byte) string {
+	sb := &strings.Builder{}
+	for {
+		ix := goExpr.FindSubmatchIndex(operand)
+		if len(ix) == 0 {
+			if len(operand) > 0 {
+				if sb.Len() > 0 {
+					sb.WriteString(" + ")
+				}
+				sb.WriteString(strconv.Quote(string(operand))) // After expression
+			}
+			break
+		}
+
+		if ix[0] > 0 {
+			sb.WriteString(strconv.Quote(string(operand[:ix[0]]))) // Before expression
+			sb.WriteString(" + ")
+		}
+
+		expr := operand[ix[2]:ix[3]]
+		operand = operand[ix[1]:]
+
+		sb.Write(expr)
+	}
+	return sb.String()
 }
 
 func findNextOp(data []byte) (string, int) {
