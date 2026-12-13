@@ -4,8 +4,57 @@ Kiln is an automation tool that runs Go "scripts".
 
 The idea is that you can write scripts in Go with convenience of first-class shell built-in. Kiln provides custom
 operators that allows you to invoke shell commands with convenience of Bash and use outputs with Go. Also, no need to
-setup separate project for each script file, Kiln manages all of that under the hood so you can create single file 
+setup separate project for each script file, Kiln manages all of that under the hood so you can create single file
 scripts with no additional setup.
+
+## :jigsaw: Usage
+
+Kiln (extension .kl) files are really just simple Go files with few custom behaviors and operators:
+
+1. Everything inside Kiln file is put into `main` function of resulting Go program.
+2. All `import` statements (regardless of location) are deduplicated and moved to top level of the file.
+3. Special shell operators (like `>_` or `>@`) translated to shell calls, more on this below.
+
+### :heavy_division_sign: Operators
+
+Custom operators allows translating single line of code into Go code that would actually preform shell call.
+
+For example:
+
+```kiln
+ls := >_ ls "/etc"
+```
+
+Would be translated into (pre-sudo code):
+
+```go
+ls := kiln.Run("ls \"/etc\"")
+```
+
+Supported operators:
+
+- `>_` - `func(string) string` performs shell call and returns output (stdout and stderr combined) as string
+- `>@` - `func(string)` - performs shell call and prints stdout and stderr into respective outputs
+
+All operator's operands are currently single line, also they support injecting Go expressions that produce strings
+usings `{{` and `}}` tags, for example:
+
+```kiln
+folder := "/etc"
+import "strconv"
+ls := >_ ls {{ strconv.Quote(folder) }} "/bin"
+```
+
+Would produce:
+
+```go
+import "strconv"
+// ...
+folder := "/etc"
+ls := kiln.Run("ls" + strconv.Quote(folder) + "\"/bin\"")
+```
+
+> Note: Noice that in Kiln file `import` is not at the top of the file, this is allowed.
 
 ## :closed_lock_with_key: License
 
