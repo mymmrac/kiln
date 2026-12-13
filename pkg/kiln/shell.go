@@ -33,7 +33,7 @@ func RunCmd(cmd string) (string, error) {
 		return "", fmt.Errorf("run: %w", err)
 	}
 
-	return out.String(), nil
+	return strings.TrimSuffix(out.String(), "\n"), nil
 }
 
 func MustRunCmd(cmd string) string {

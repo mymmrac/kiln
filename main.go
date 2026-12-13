@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -21,6 +22,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/mymmrac/kiln/pkg/logger"
 	"github.com/mymmrac/kiln/pkg/version"
 )
 
@@ -57,12 +59,28 @@ func main() {
 			if len(args) == 0 {
 				return cmd.Usage()
 			}
+
+			lvl := &slog.LevelVar{}
+			slog.SetDefault(slog.New(logger.NewHandler(cmd.OutOrStdout(), lvl)))
+
+			switch {
+			case viper.GetBool("debug"):
+				viper.Set("verbose", true)
+				lvl.Set(slog.LevelDebug)
+			case viper.GetBool("verbose"):
+				lvl.Set(slog.LevelInfo)
+			default:
+				lvl.Set(slog.LevelWarn)
+			}
+
 			return run(cmd, args)
 		},
 	}
 
 	rootCmd.Flags().String("dev", "", "Run in development mode with local source")
 	rootCmd.Flags().BoolP("force", "f", false, "Force run from scratch")
+	rootCmd.Flags().Bool("debug", false, "Debug output (even more verbose)")
+	rootCmd.Flags().BoolP("verbose", "V", false, "Verbose output")
 
 	_ = rootCmd.Flags().MarkHidden("dev")
 
@@ -132,7 +150,7 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	goFilePath := filepath.Join(tmpDir, fileName+".go")
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Writing Go file to %s\n", goFilePath)
+	slog.InfoContext(ctx, "Writing Go file based on Kiln file", "input", kilnFilePath, "output", goFilePath)
 
 	err = os.WriteFile(goFilePath, goFile, 0o644)
 	if err != nil {
@@ -165,8 +183,13 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("go build: %w", err)
 	}
 
-	err = setCmdOutputs(cmd, exec.CommandContext(ctx, outputBinaryPath)).Run()
-	if err != nil {
+	outputCmd := exec.CommandContext(ctx, outputBinaryPath)
+	outputCmd.Stdin = cmd.InOrStdin()
+	outputCmd.Stdout = cmd.OutOrStdout()
+	outputCmd.Stderr = cmd.ErrOrStderr()
+
+	slog.InfoContext(ctx, "Run", "cmd", outputCmd.Path, "args", outputCmd.Args)
+	if err = outputCmd.Run(); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
 
@@ -305,8 +328,20 @@ func findNextOp(data []byte) (string, int) {
 }
 
 func setCmdOutputs(cmd *cobra.Command, runCmd *exec.Cmd) *exec.Cmd {
-	runCmd.Stdout = cmd.OutOrStdout()
-	runCmd.Stderr = cmd.ErrOrStderr()
+	slog.InfoContext(cmd.Context(), "Run", "cmd", runCmd.Path, "args", runCmd.Args)
+
+	if viper.GetBool("debug") {
+		runCmd.Stdout = cmd.OutOrStdout()
+	} else {
+		runCmd.Stdout = io.Discard
+	}
+
+	if viper.GetBool("verbose") {
+		runCmd.Stderr = cmd.ErrOrStderr()
+	} else {
+		runCmd.Stderr = io.Discard
+	}
+
 	return runCmd
 }
 
