@@ -156,9 +156,16 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("go run: %w", err)
 	}
 
-	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "run", ".")).Run()
+	outputBinaryPath := filepath.Join(tmpDir, "bin", "run")
+
+	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "build", "-o", outputBinaryPath, ".")).Run()
 	if err != nil {
-		return fmt.Errorf("go run: %w", err)
+		return fmt.Errorf("go build: %w", err)
+	}
+
+	err = setCmdOutputs(cmd, exec.CommandContext(ctx, outputBinaryPath)).Run()
+	if err != nil {
+		return fmt.Errorf("run: %w", err)
 	}
 
 	return nil
