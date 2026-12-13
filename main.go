@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -174,9 +175,15 @@ func run(cmd *cobra.Command, args []string) error {
 func transformKilnToGo(data []byte) ([]byte, error) {
 	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
 
+	imports, data := extractImports(data)
+
 	buf.WriteString("package main\n")
 	buf.WriteString("\n")
 	buf.WriteString("import \"github.com/mymmrac/kiln/pkg/kiln\"\n")
+	buf.WriteString("\n")
+	for _, imp := range imports {
+		buf.Write(imp)
+	}
 	buf.WriteString("\n")
 	buf.WriteString("var _ = kiln.RunCmd\n")
 	buf.WriteString("\n")
@@ -202,6 +209,29 @@ const (
 var ops = []string{
 	opMustRunCmd,
 	opMustRunCmdOutput,
+}
+
+// TODO: Support "module/path@version" syntax
+var importRegexp = regexp.MustCompile(`(?m)^import\s*(?:"[^"]*"|\([^)]*\))$`)
+
+func extractImports(data []byte) ([][]byte, []byte) {
+	var imports [][]byte
+	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
+	for {
+		ix := importRegexp.FindIndex(data)
+		if len(ix) == 0 {
+			buf.Write(data) // After import
+			break
+		}
+
+		buf.Write(data[:ix[0]]) // Before import
+
+		imp := data[ix[0]:ix[1]]
+		imports = append(imports, imp)
+
+		data = data[ix[1]:]
+	}
+	return imports, buf.Bytes()
 }
 
 func transformOps(data []byte) ([]byte, error) {
