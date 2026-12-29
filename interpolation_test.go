@@ -18,27 +18,27 @@ func TestTransformOpsMultipleInterpolations(t *testing.T) {
 		{
 			name:  "multiple expressions with intervening text",
 			input: `>@ echo {{ one }} {{ two }}`,
-			want:  `kiln.MustRunCmdOutput(" echo " + fmt.Sprint( one ) + " " + fmt.Sprint( two ))`,
+			want:  `kiln.MustRunCmdWithStdoutStderr(" echo " + fmt.Sprint( one ) + " " + fmt.Sprint( two ))`,
 		},
 		{
 			name:  "adjacent expressions with inline terminator and Go suffix",
 			input: `result := >_ printf {{ one }}{{ two }} _<; next := 1`,
-			want:  `result := kiln.MustRunCmd(" printf " + fmt.Sprint( one ) + fmt.Sprint( two ) + " "); next := 1`,
+			want:  `result := kiln.MustRunCmdWithOutput(" printf " + fmt.Sprint( one ) + fmt.Sprint( two ) + " "); next := 1`,
 		},
 		{
 			name:  "escaped delimiters beside interpolation",
 			input: `>@ echo \{{literal\}} {{ value }}`,
-			want:  `kiln.MustRunCmdOutput(" echo {{literal}} " + fmt.Sprint( value ))`,
+			want:  `kiln.MustRunCmdWithStdoutStderr(" echo {{literal}} " + fmt.Sprint( value ))`,
 		},
 		{
 			name:  "escaped delimiters inside expression",
 			input: `>@ echo {{ "\{{\}}" }}`,
-			want:  `kiln.MustRunCmdOutput(" echo " + fmt.Sprint( "{{}}" ))`,
+			want:  `kiln.MustRunCmdWithStdoutStderr(" echo " + fmt.Sprint( "{{}}" ))`,
 		},
 		{
 			name:  "unmatched expression marker with escaped delimiter",
 			input: `>@ echo {{ unmatched \}}`,
-			want:  `kiln.MustRunCmdOutput(" echo {{ unmatched }}")`,
+			want:  `kiln.MustRunCmdWithStdoutStderr(" echo {{ unmatched }}")`,
 		},
 	}
 

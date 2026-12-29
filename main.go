@@ -425,13 +425,13 @@ func transformOps(data []byte) ([]byte, error) {
 
 			switch op {
 			case opRunCmd:
-				buf.WriteString("kiln.RunCmd(")
+				buf.WriteString("kiln.RunCmdWithOutput(")
 			case opMustRunCmd:
-				buf.WriteString("kiln.MustRunCmd(")
+				buf.WriteString("kiln.MustRunCmdWithOutput(")
 			case opRunCmdOutput:
-				buf.WriteString("kiln.RunCmdOutput(")
+				buf.WriteString("kiln.RunCmdWithStdoutStderr(")
 			case opMustRunCmdOutput:
-				buf.WriteString("kiln.MustRunCmdOutput(")
+				buf.WriteString("kiln.MustRunCmdWithStdoutStderr(")
 			default:
 				return nil, fmt.Errorf("unknown op: %q", op)
 			}

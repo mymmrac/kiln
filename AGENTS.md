@@ -36,7 +36,7 @@ var _ = kiln.RunCmd
 func main() {
 	defer kiln.HandleExit()
 
-	ls := kiln.MustRunCmd(" ls /etc")
-	kiln.MustRunCmdOutput(" echo \"Number of files in /etc: " + fmt.Sprint(len(strings.Fields(ls))) + "\"")
+	ls := kiln.MustRunCmdWithOutput(" ls /etc")
+	kiln.MustRunCmdWithStdoutStderr(" echo \"Number of files in /etc: " + fmt.Sprint(len(strings.Fields(ls))) + "\"")
 }
 ```

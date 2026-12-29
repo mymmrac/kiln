@@ -2,7 +2,9 @@ package kiln
 
 import (
 	"bytes"
+	"context"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -10,18 +12,18 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// ShellLang represents the shell language used by the kiln package.
+// DefaultShellLang represents default shell language used by the kiln package.
 // Warning: Not safe to change concurrently.
-var ShellLang = syntax.LangBash
+var DefaultShellLang = syntax.LangBash
 
-// WorkingDir represents working directory where all commands are executed.
+// DefaultWorkingDir represents default working directory where all commands are executed.
 // Warning: Not safe to change concurrently.
-var WorkingDir string
+var DefaultWorkingDir string
 
-// Cd changes the working directory to the given directory.
+// Cd changes default working directory to the given directory.
 // Warning: Not safe to change concurrently.
 func Cd(dir string) {
-	WorkingDir = dir
+	DefaultWorkingDir = dir
 }
 
 // TODO: Maybe use gum from charmbraclet?
@@ -30,42 +32,41 @@ func Cd(dir string) {
 
 // SQ returns a shell quoted string representation of the given arguments.
 func SQ(args ...any) string {
-	return MustValue(syntax.Quote(fmt.Sprint(args...), ShellLang))
+	return MustValue(syntax.Quote(fmt.Sprint(args...), DefaultShellLang))
 }
 
-func RunCmd(cmd string) (string, error) {
-	parser := syntax.NewParser(syntax.Variant(ShellLang))
+type RunCmdOption func(opt *RunCmdOptions)
 
-	parsedCmd, err := parser.Parse(strings.NewReader(cmd), "")
-	if err != nil {
-		return "", fmt.Errorf("parse cmd: %w", err)
-	}
+type RunCmdOptions struct {
+	Context     context.Context
+	ShellLang   syntax.LangVariant
+	WorkingDir  string
+	Interactive bool
 
-	out := bytes.NewBuffer(nil)
-
-	runner, err := interp.New(
-		interp.Interactive(false),
-		interp.StdIO(nil, out, out),
-		interp.Dir(WorkingDir),
-	)
-	if err != nil {
-		return "", fmt.Errorf("create runner: %w", err)
-	}
-
-	// TODO: Properly report run errors
-	if err = runner.Run(GlobalContext, parsedCmd); err != nil {
-		return "", fmt.Errorf("run: %w", err)
-	}
-
-	return strings.TrimSuffix(out.String(), "\n"), nil
+	Stdin  io.Reader
+	Stdout io.Writer
+	Stderr io.Writer
 }
 
-func MustRunCmd(cmd string) string {
-	return MustValue(RunCmd(cmd))
+func DefaultRunCmdOptions() RunCmdOptions {
+	return RunCmdOptions{
+		Context:     GlobalContext,
+		ShellLang:   DefaultShellLang,
+		WorkingDir:  DefaultWorkingDir,
+		Interactive: false,
+		Stdin:       nil,
+		Stdout:      io.Discard,
+		Stderr:      io.Discard,
+	}
 }
 
-func RunCmdOutput(cmd string) error {
-	parser := syntax.NewParser(syntax.Variant(ShellLang))
+func RunCmd(cmd string, opts ...RunCmdOption) error {
+	opt := DefaultRunCmdOptions()
+	for _, optFn := range opts {
+		optFn(&opt)
+	}
+
+	parser := syntax.NewParser(syntax.Variant(opt.ShellLang))
 
 	parsedCmd, err := parser.Parse(strings.NewReader(cmd), "")
 	if err != nil {
@@ -73,24 +74,49 @@ func RunCmdOutput(cmd string) error {
 	}
 
 	runner, err := interp.New(
-		interp.Interactive(false),
-		interp.StdIO(nil, os.Stdout, os.Stderr),
-		interp.Dir(WorkingDir),
+		interp.Interactive(opt.Interactive),
+		interp.StdIO(opt.Stdin, opt.Stdout, opt.Stderr),
+		interp.Dir(opt.WorkingDir),
 	)
 	if err != nil {
 		return fmt.Errorf("create runner: %w", err)
 	}
 
 	// TODO: Properly report run errors
-	if err = runner.Run(GlobalContext, parsedCmd); err != nil {
-		return fmt.Errorf("run: %w", err)
+	if err = runner.Run(opt.Context, parsedCmd); err != nil {
+		return fmt.Errorf("run cmd: %w", err)
 	}
 
 	return nil
 }
 
-func MustRunCmdOutput(cmd string) {
-	Must(RunCmdOutput(cmd))
+func concatOpts(opt RunCmdOption, opts []RunCmdOption) []RunCmdOption {
+	return append([]RunCmdOption{opt}, opts...)
 }
 
-// TODO: Add interactive run
+func RunCmdWithOutput(cmd string, opts ...RunCmdOption) (string, error) {
+	out := bytes.NewBuffer(nil)
+	err := RunCmd(cmd, concatOpts(func(opt *RunCmdOptions) {
+		opt.Stdout = out
+		opt.Stderr = out
+	}, opts)...)
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSuffix(out.String(), "\n"), nil
+}
+
+func MustRunCmdWithOutput(cmd string, opts ...RunCmdOption) string {
+	return MustValue(RunCmdWithOutput(cmd, opts...))
+}
+
+func RunCmdWithStdoutStderr(cmd string, opts ...RunCmdOption) error {
+	return RunCmd(cmd, concatOpts(func(opt *RunCmdOptions) {
+		opt.Stdout = os.Stdout
+		opt.Stderr = os.Stderr
+	}, opts)...)
+}
+
+func MustRunCmdWithStdoutStderr(cmd string, opts ...RunCmdOption) {
+	Must(RunCmdWithStdoutStderr(cmd, opts...))
+}

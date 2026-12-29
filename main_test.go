@@ -21,67 +21,67 @@ func TestTransformOpsInlineOperandEnd(t *testing.T) {
 		{
 			name:  "must run command",
 			input: `result := >_ printf hi _<; next := 1`,
-			want:  `result := kiln.MustRunCmd(" printf hi "); next := 1`,
+			want:  `result := kiln.MustRunCmdWithOutput(" printf hi "); next := 1`,
 		},
 		{
 			name:  "run command",
 			input: `result := >_! printf hi _<; next := 1`,
-			want:  `result := kiln.RunCmd(" printf hi "); next := 1`,
+			want:  `result := kiln.RunCmdWithOutput(" printf hi "); next := 1`,
 		},
 		{
 			name:  "must run command output",
 			input: `>@ printf hi _<; next := 1`,
-			want:  `kiln.MustRunCmdOutput(" printf hi "); next := 1`,
+			want:  `kiln.MustRunCmdWithStdoutStderr(" printf hi "); next := 1`,
 		},
 		{
 			name:  "run command output",
 			input: `>@! printf hi _<; next := 1`,
-			want:  `kiln.RunCmdOutput(" printf hi "); next := 1`,
+			want:  `kiln.RunCmdWithStdoutStderr(" printf hi "); next := 1`,
 		},
 		{
 			name:  "multiple inline operands",
 			input: `first := >_ one _<; >@ two _<; last := 3`,
-			want:  `first := kiln.MustRunCmd(" one "); kiln.MustRunCmdOutput(" two "); last := 3`,
+			want:  `first := kiln.MustRunCmdWithOutput(" one "); kiln.MustRunCmdWithStdoutStderr(" two "); last := 3`,
 		},
 		{
 			name:  "interpolation",
 			input: `result := >_ printf {{ value }} _<; next := 1`,
-			want:  `result := kiln.MustRunCmd(" printf " + fmt.Sprint( value ) + " "); next := 1`,
+			want:  `result := kiln.MustRunCmdWithOutput(" printf " + fmt.Sprint( value ) + " "); next := 1`,
 		},
 		{
 			name:  "newline fallback",
 			input: "result := >_ printf hi\nnext := 1",
-			want:  "result := kiln.MustRunCmd(\" printf hi\")\nnext := 1",
+			want:  "result := kiln.MustRunCmdWithOutput(\" printf hi\")\nnext := 1",
 		},
 		{
 			name:  "delimiter on a later line",
 			input: "result := >_ first\nnext := >_ second _<; done()",
-			want:  `result := kiln.MustRunCmd(" first")` + "\n" + `next := kiln.MustRunCmd(" second "); done()`,
+			want:  `result := kiln.MustRunCmdWithOutput(" first")` + "\n" + `next := kiln.MustRunCmdWithOutput(" second "); done()`,
 		},
 		{
 			name:  "LF continuation with interpolation and inline suffix",
 			input: "result := >_ printf first \\\nsecond {{ value }} _<; next := 1",
-			want:  `result := kiln.MustRunCmd(" printf first second " + fmt.Sprint( value ) + " "); next := 1`,
+			want:  `result := kiln.MustRunCmdWithOutput(" printf first second " + fmt.Sprint( value ) + " "); next := 1`,
 		},
 		{
 			name:  "CRLF continuation",
 			input: "result := >@ printf first \\\r\nsecond _<; next := 1",
-			want:  `result := kiln.MustRunCmdOutput(" printf first second "); next := 1`,
+			want:  `result := kiln.MustRunCmdWithStdoutStderr(" printf first second "); next := 1`,
 		},
 		{
 			name:  "continued operand at EOF",
 			input: ">_ printf hi \\\n",
-			want:  `kiln.MustRunCmd(" printf hi ")`,
+			want:  `kiln.MustRunCmdWithOutput(" printf hi ")`,
 		},
 		{
 			name:  "literal trailing backslash at EOF",
 			input: ">@ printf hi " + "\\",
-			want:  `kiln.MustRunCmdOutput(" printf hi ` + `\\")`,
+			want:  `kiln.MustRunCmdWithStdoutStderr(" printf hi ` + `\\")`,
 		},
 		{
 			name:  "escaped trailing backslashes before newline",
 			input: ">_ printf hi \\\\\nnext := 1",
-			want:  `kiln.MustRunCmd(" printf hi ` + `\\\\")` + "\nnext := 1",
+			want:  `kiln.MustRunCmdWithOutput(" printf hi ` + `\\\\")` + "\nnext := 1",
 		},
 	}
 
