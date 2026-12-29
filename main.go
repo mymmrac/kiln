@@ -52,7 +52,14 @@ func main() {
 	viper.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 
 	rootCmd := &cobra.Command{
-		Use: "kiln",
+		Use:     "kiln [flags] file",
+		Example: "  kiln script.kl",
+		ValidArgsFunction: func(
+			cmd *cobra.Command, args []string, toComplete string,
+		) ([]cobra.Completion, cobra.ShellCompDirective) {
+			return []cobra.Completion{"kl"}, cobra.ShellCompDirectiveFilterFileExt
+		},
+		DisableFlagsInUseLine: true,
 		Version: fmt.Sprintf("%s (%s %s), built at %s",
 			version.Version(), version.Revision(), version.Modified(), version.BuildTime(),
 		),
@@ -78,6 +85,9 @@ func main() {
 			return run(cmd, args)
 		},
 	}
+
+	rootCmd.InitDefaultHelpFlag()
+	rootCmd.Flag("help").Usage = "Show this help message"
 
 	rootCmd.Flags().String("dev", "", "Run in development mode with local source")
 	rootCmd.Flags().BoolP("force", "f", false, "Force run from scratch")
