@@ -58,6 +58,31 @@ func TestTransformOpsInlineOperandEnd(t *testing.T) {
 			input: "result := >_ first\nnext := >_ second _<; done()",
 			want:  `result := kiln.MustRunCmd(" first")` + "\n" + `next := kiln.MustRunCmd(" second "); done()`,
 		},
+		{
+			name:  "LF continuation with interpolation and inline suffix",
+			input: "result := >_ printf first \\\nsecond {{ value }} _<; next := 1",
+			want:  `result := kiln.MustRunCmd(" printf first second " + fmt.Sprint( value ) + " "); next := 1`,
+		},
+		{
+			name:  "CRLF continuation",
+			input: "result := >@ printf first \\\r\nsecond _<; next := 1",
+			want:  `result := kiln.MustRunCmdOutput(" printf first second "); next := 1`,
+		},
+		{
+			name:  "continued operand at EOF",
+			input: ">_ printf hi \\\n",
+			want:  `kiln.MustRunCmd(" printf hi ")`,
+		},
+		{
+			name:  "literal trailing backslash at EOF",
+			input: ">@ printf hi " + "\\",
+			want:  `kiln.MustRunCmdOutput(" printf hi ` + `\\")`,
+		},
+		{
+			name:  "escaped trailing backslashes before newline",
+			input: ">_ printf hi \\\\\nnext := 1",
+			want:  `kiln.MustRunCmd(" printf hi ` + `\\\\")` + "\nnext := 1",
+		},
 	}
 
 	for _, test := range tests {

@@ -420,20 +420,8 @@ func transformOps(data []byte) ([]byte, error) {
 			buf.Write(data[:index]) // Before op
 			data = data[index+len(op):]
 
-			endIndex := bytes.IndexByte(data, '\n')
-			if endIndex < 0 {
-				endIndex = len(data)
-			}
-
-			operandEndIndex := endIndex
-			delimiterLength := 0
-			if inlineEndIndex := bytes.Index(data[:endIndex], []byte(opOperandTerminator)); inlineEndIndex >= 0 {
-				operandEndIndex = inlineEndIndex
-				delimiterLength = len(opOperandTerminator)
-			}
-
-			operand := data[:operandEndIndex]
-			data = data[operandEndIndex+delimiterLength:]
+			operand, remaining := readOperand(data)
+			data = remaining
 
 			switch op {
 			case opRunCmd:
@@ -454,43 +442,131 @@ func transformOps(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// TODO: Add ability to escape `{{` and `}}` in expressions
-var goExpr = regexp.MustCompile(`{{(.*?)}}`)
+func readOperand(data []byte) (operand []byte, remaining []byte) {
+	operand = make([]byte, 0, len(data))
+	for {
+		endIndex := bytes.IndexByte(data, '\n')
+		if endIndex < 0 {
+			endIndex = len(data)
+		}
 
-// TODO: Add support for multi line operands with `\`
+		line := data[:endIndex]
+		if inlineEndIndex := bytes.Index(line, []byte(opOperandTerminator)); inlineEndIndex >= 0 {
+			operand = append(operand, line[:inlineEndIndex]...)
+			return operand, data[inlineEndIndex+len(opOperandTerminator):]
+		}
+
+		if endIndex == len(data) {
+			operand = append(operand, line...)
+			return operand, data[endIndex:]
+		}
+
+		lineContent := line
+		if len(lineContent) > 0 && lineContent[len(lineContent)-1] == '\r' {
+			lineContent = lineContent[:len(lineContent)-1]
+		}
+
+		if continuationIndex := trailingBackslashIndex(lineContent); continuationIndex >= 0 {
+			operand = append(operand, line[:continuationIndex]...)
+			data = data[endIndex+1:]
+			continue
+		}
+
+		operand = append(operand, line...)
+		return operand, data[endIndex:]
+	}
+}
+
+func trailingBackslashIndex(line []byte) int {
+	count := 0
+	for i := len(line) - 1; i >= 0 && line[i] == '\\'; i-- {
+		count++
+	}
+	if count%2 == 1 {
+		return len(line) - 1
+	}
+	return -1
+}
 
 func prepareOperand(operand []byte) string {
 	sb := &strings.Builder{}
-	for {
-		ix := goExpr.FindSubmatchIndex(operand)
-		if len(ix) == 0 {
-			if len(operand) > 0 {
-				if sb.Len() > 0 {
-					sb.WriteString(" + ")
-				}
-				sb.WriteString(strconv.Quote(string(operand))) // After expression
-			}
-			break
+	literal := &strings.Builder{}
+	for i := 0; i < len(operand); {
+		if isEscapedDelimiter(operand, i) {
+			_, _ = literal.Write(operand[i+1 : i+3])
+			i += 3
+			continue
 		}
 
-		if ix[0] > 0 {
+		if i+1 < len(operand) && operand[i] == '{' && operand[i+1] == '{' {
+			end := findExpressionEnd(operand, i+2)
+			if end < 0 {
+				_, _ = literal.Write(operand[i : i+2])
+				i += 2
+				continue
+			}
+
+			writeOperandLiteral(sb, literal)
 			if sb.Len() > 0 {
 				_, _ = sb.WriteString(" + ")
 			}
-			sb.WriteString(strconv.Quote(string(operand[:ix[0]]))) // Before expression
+
+			_, _ = sb.WriteString("fmt.Sprint(")
+			_, _ = sb.Write(unescapeDelimiters(operand[i+2 : end]))
+			_, _ = sb.WriteString(")")
+			i = end + 2
+			continue
 		}
 
-		expr := operand[ix[2]:ix[3]]
-		operand = operand[ix[1]:]
-
-		if sb.Len() > 0 {
-			_, _ = sb.WriteString(" + ")
-		}
-		sb.WriteString("fmt.Sprint(")
-		sb.Write(expr)
-		sb.WriteString(")")
+		_ = literal.WriteByte(operand[i])
+		i++
 	}
+	writeOperandLiteral(sb, literal)
+
 	return sb.String()
+}
+
+func findExpressionEnd(operand []byte, start int) int {
+	for i := start; i+1 < len(operand); i++ {
+		if isEscapedDelimiter(operand, i) {
+			i += 2
+			continue
+		}
+
+		if operand[i] == '}' && operand[i+1] == '}' {
+			return i
+		}
+	}
+	return -1
+}
+
+func isEscapedDelimiter(operand []byte, index int) bool {
+	return index+2 < len(operand) && operand[index] == '\\' &&
+		((operand[index+1] == '{' && operand[index+2] == '{') ||
+			(operand[index+1] == '}' && operand[index+2] == '}'))
+}
+
+func unescapeDelimiters(operand []byte) []byte {
+	result := make([]byte, 0, len(operand))
+	for i := 0; i < len(operand); i++ {
+		if isEscapedDelimiter(operand, i) {
+			i++
+		}
+		result = append(result, operand[i])
+	}
+	return result
+}
+
+func writeOperandLiteral(sb *strings.Builder, literal *strings.Builder) {
+	if literal.Len() == 0 {
+		return
+	}
+
+	if sb.Len() > 0 {
+		_, _ = sb.WriteString(" + ")
+	}
+	_, _ = sb.WriteString(strconv.Quote(literal.String()))
+	literal.Reset()
 }
 
 func findNextOp(data []byte) (string, int) {

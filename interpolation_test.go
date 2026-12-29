@@ -25,6 +25,21 @@ func TestTransformOpsMultipleInterpolations(t *testing.T) {
 			input: `result := >_ printf {{ one }}{{ two }} _<; next := 1`,
 			want:  `result := kiln.MustRunCmd(" printf " + fmt.Sprint( one ) + fmt.Sprint( two ) + " "); next := 1`,
 		},
+		{
+			name:  "escaped delimiters beside interpolation",
+			input: `>@ echo \{{literal\}} {{ value }}`,
+			want:  `kiln.MustRunCmdOutput(" echo {{literal}} " + fmt.Sprint( value ))`,
+		},
+		{
+			name:  "escaped delimiters inside expression",
+			input: `>@ echo {{ "\{{\}}" }}`,
+			want:  `kiln.MustRunCmdOutput(" echo " + fmt.Sprint( "{{}}" ))`,
+		},
+		{
+			name:  "unmatched expression marker with escaped delimiter",
+			input: `>@ echo {{ unmatched \}}`,
+			want:  `kiln.MustRunCmdOutput(" echo {{ unmatched }}")`,
+		},
 	}
 
 	for _, test := range tests {

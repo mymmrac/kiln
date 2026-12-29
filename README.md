@@ -50,12 +50,14 @@ Supported operators:
 - `>@` - `func(string)` - performs shell call and prints stdout and stderr into respective outputs
 - `>@!` - `func(string) error` same as above, but returns error instead of exiting
 
-All operator operands end at a newline by default. To end an operand inline and continue with Go code on the same line,
-use `_<`:
+All operator operands end at a newline by default. End an operand line with `\` to continue it on the next physical line;
+the backslash and line break are removed. An even number of trailing backslashes does not continue the operand. To end an
+operand inline and continue with Go code on the same line, use `_<`:
 
 ```kiln
 import "fmt"
-result := >_ printf hi _<; fmt.Println(result)
+result := >_ printf hi \
+there _<; fmt.Println(result)
 ```
 
 Operands also support injecting Go expressions that produce strings using `{{` and `}}` tags, for example:
@@ -73,6 +75,12 @@ import "strconv"
 // ...
 folder := "/etc"
 ls := kiln.Run("ls" + strconv.Quote(folder) + "\"/bin\"")
+```
+
+Prefix `{{` or `}}` with `\` to include the delimiter literally. The escape also works inside a Go expression:
+
+```kiln
+result := >_ printf \{{literal\}} {{ "\{{value\}}" }}
 ```
 
 > Note: Noice that in Kiln file `import` is not at the top of the file, this is allowed.
