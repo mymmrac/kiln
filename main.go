@@ -83,6 +83,7 @@ func main() {
 	rootCmd.Flags().BoolP("force", "f", false, "Force run from scratch")
 	rootCmd.Flags().Bool("debug", false, "Debug output (even more verbose)")
 	rootCmd.Flags().BoolP("verbose", "V", false, "Verbose output")
+	rootCmd.Flags().BoolP("dry-run", "n", false, "Dry run mode (only compile)")
 
 	_ = rootCmd.Flags().MarkHidden("dev")
 
@@ -192,6 +193,10 @@ func run(cmd *cobra.Command, args []string) error {
 	err = runGoCmd(cmd, "-C", tmpDir, "build", "-o", outputBinaryPath, ".")
 	if err != nil {
 		return fmt.Errorf("go build: %w", err)
+	}
+
+	if viper.GetBool("dry-run") {
+		return nil
 	}
 
 	outputCmd := exec.CommandContext(ctx, outputBinaryPath)
