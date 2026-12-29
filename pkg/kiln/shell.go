@@ -15,6 +15,10 @@ var ShellLang = syntax.LangBash
 
 // TODO: Add global context
 
+// TODO: Maybe use gum from charmbraclet?
+// TODO: Add confirm helper (read Y/N from stdin)
+// TODO: Add input helper (read from stdin)
+
 // SQ returns a shell quoted string representation of the given arguments.
 func SQ(args ...any) string {
 	return MustValue(syntax.Quote(fmt.Sprint(args...), ShellLang))

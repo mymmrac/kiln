@@ -435,6 +435,7 @@ func transformOps(data []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
+// TODO: Add ability to escape `{{` and `}}` in expressions
 var goExpr = regexp.MustCompile(`{{(.*?)}}`)
 
 func prepareOperand(operand []byte) string {
