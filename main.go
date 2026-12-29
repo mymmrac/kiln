@@ -235,6 +235,11 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 	}
 
 	buf.Write(data)
+	if len(data) > 0 && data[len(data)-1] != '\n' {
+		if _, err = buf.WriteString("\n"); err != nil {
+			return nil, err
+		}
+	}
 
 	buf.WriteString("}\n")
 
@@ -246,6 +251,8 @@ const (
 	opMustRunCmd       = ">_"
 	opRunCmdOutput     = ">@!"
 	opMustRunCmdOutput = ">@"
+
+	opOperandTerminator = "_<"
 )
 
 var ops = []string{
@@ -318,8 +325,15 @@ func transformOps(data []byte) ([]byte, error) {
 				endIndex = len(data)
 			}
 
-			operand := data[:endIndex]
-			data = data[endIndex:]
+			operandEndIndex := endIndex
+			delimiterLength := 0
+			if inlineEndIndex := bytes.Index(data[:endIndex], []byte(opOperandTerminator)); inlineEndIndex >= 0 {
+				operandEndIndex = inlineEndIndex
+				delimiterLength = len(opOperandTerminator)
+			}
+
+			operand := data[:operandEndIndex]
+			data = data[operandEndIndex+delimiterLength:]
 
 			switch op {
 			case opRunCmd:

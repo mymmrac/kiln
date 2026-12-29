@@ -44,8 +44,15 @@ Supported operators:
 - `>@` - `func(string)` - performs shell call and prints stdout and stderr into respective outputs
 - `>@!` - `func(string) error` same as above, but returns error instead of exiting
 
-All operator's operands are currently single line, also they support injecting Go expressions that produce strings
-usings `{{` and `}}` tags, for example:
+All operator operands end at a newline by default. To end an operand inline and continue with Go code on the same line,
+use `_<`:
+
+```kiln
+import "fmt"
+result := >_ printf hi _<; fmt.Println(result)
+```
+
+Operands also support injecting Go expressions that produce strings using `{{` and `}}` tags, for example:
 
 ```kiln
 folder := "/etc"
