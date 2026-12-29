@@ -11,8 +11,15 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
+var ShellLang = syntax.LangBash
+
+// SQ returns a shell quoted string representation of the given arguments.
+func SQ(args ...any) string {
+	return MustValue(syntax.Quote(fmt.Sprint(args...), ShellLang))
+}
+
 func RunCmd(cmd string) (string, error) {
-	parser := syntax.NewParser()
+	parser := syntax.NewParser(syntax.Variant(ShellLang))
 
 	parsedCmd, err := parser.Parse(strings.NewReader(cmd), "")
 	if err != nil {
@@ -45,7 +52,7 @@ func MustRunCmd(cmd string) string {
 }
 
 func RunCmdOutput(cmd string) error {
-	parser := syntax.NewParser()
+	parser := syntax.NewParser(syntax.Variant(ShellLang))
 
 	parsedCmd, err := parser.Parse(strings.NewReader(cmd), "")
 	if err != nil {

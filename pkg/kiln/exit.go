@@ -20,6 +20,19 @@ func Exit(err error) {
 	panic(&ExitError{err})
 }
 
+func Must(err error) {
+	if err != nil {
+		Exit(err)
+	}
+}
+
+func MustValue[T any](value T, err error) T {
+	if err != nil {
+		Exit(err)
+	}
+	return value
+}
+
 func HandleExit() {
 	recovered := recover()
 	if recovered == nil {
