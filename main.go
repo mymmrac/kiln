@@ -150,7 +150,7 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	if viper.GetBool("force") || errors.Is(err, os.ErrNotExist) {
-		err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "mod", "init", "kiln-run")).Run()
+		err = runGoCmd(cmd, "-C", tmpDir, "mod", "init", "kiln-run")
 		if err != nil {
 			return fmt.Errorf("go mod init: %w", err)
 		}
@@ -165,27 +165,25 @@ func run(cmd *cobra.Command, args []string) error {
 	}
 
 	if localSource := viper.GetString("dev"); localSource != "" {
-		err = setCmdOutputs(cmd, exec.CommandContext(
-			ctx, "go", "-C", tmpDir, "mod", "edit", "-replace=github.com/mymmrac/kiln="+localSource,
-		)).Run()
+		err = runGoCmd(cmd, "-C", tmpDir, "mod", "edit", "-replace=github.com/mymmrac/kiln="+localSource)
 		if err != nil {
 			return fmt.Errorf("go mod edit: %w", err)
 		}
 	}
 
-	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "mod", "tidy")).Run()
+	err = runGoCmd(cmd, "-C", tmpDir, "mod", "tidy")
 	if err != nil {
 		return fmt.Errorf("go mod tidy: %w", err)
 	}
 
-	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "fmt", ".")).Run()
+	err = runGoCmd(cmd, "-C", tmpDir, "fmt", ".")
 	if err != nil {
-		return fmt.Errorf("go run: %w", err)
+		return fmt.Errorf("go fmt: %w", err)
 	}
 
 	outputBinaryPath := filepath.Join(tmpDir, "bin", "run")
 
-	err = setCmdOutputs(cmd, exec.CommandContext(ctx, "go", "-C", tmpDir, "build", "-o", outputBinaryPath, ".")).Run()
+	err = runGoCmd(cmd, "-C", tmpDir, "build", "-o", outputBinaryPath, ".")
 	if err != nil {
 		return fmt.Errorf("go build: %w", err)
 	}
@@ -400,22 +398,32 @@ func findNextOp(data []byte) (string, int) {
 	return ops[firstOp], firstIndex
 }
 
-func setCmdOutputs(cmd *cobra.Command, runCmd *exec.Cmd) *exec.Cmd {
-	slog.DebugContext(cmd.Context(), "Run", "cmd", runCmd.Path, "args", runCmd.Args)
+func runGoCmd(cmd *cobra.Command, args ...string) error {
+	// #nosec G204 -- The executable is fixed and its arguments are passed directly, never through a shell.
+	command := exec.CommandContext(cmd.Context(), "go", args...)
+	slog.DebugContext(cmd.Context(), "Run", "cmd", command.Path, "args", command.Args)
 
 	if viper.GetBool("debug") {
-		runCmd.Stdout = cmd.OutOrStdout()
+		command.Stdout = cmd.OutOrStdout()
 	} else {
-		runCmd.Stdout = io.Discard
+		command.Stdout = io.Discard
 	}
 
 	if viper.GetBool("verbose") {
-		runCmd.Stderr = cmd.ErrOrStderr()
-	} else {
-		runCmd.Stderr = io.Discard
+		command.Stderr = cmd.ErrOrStderr()
+		return command.Run()
 	}
 
-	return runCmd
+	var stderr bytes.Buffer
+	command.Stderr = &stderr
+	err := command.Run()
+	if err != nil && stderr.Len() > 0 {
+		if _, writeErr := io.Copy(cmd.ErrOrStderr(), &stderr); writeErr != nil {
+			return errors.Join(err, fmt.Errorf("write command stderr: %w", writeErr))
+		}
+	}
+
+	return err
 }
 
 func hash(value string) string {
