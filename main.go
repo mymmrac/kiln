@@ -213,8 +213,6 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 
 	buf.WriteString("package main\n")
 	buf.WriteString("\n")
-	buf.WriteString("import \"github.com/mymmrac/kiln/pkg/kiln\"\n")
-	buf.WriteString("\n")
 	if len(imports) > 0 {
 		buf.WriteString("import (\n")
 		for _, module := range imports {
@@ -224,6 +222,7 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 		}
 		buf.WriteString(")\n\n")
 	}
+	buf.WriteString("var _ = fmt.Sprint\n")
 	buf.WriteString("var _ = kiln.RunCmd\n")
 	buf.WriteString("\n")
 	buf.WriteString("func main() {\n")
@@ -291,6 +290,11 @@ func extractImports(data []byte) ([][]byte, []byte) {
 
 		data = data[ix[1]:]
 	}
+
+	imports = append(imports,
+		[]byte(`"fmt"`),
+		[]byte(`"github.com/mymmrac/kiln/pkg/kiln"`),
+	)
 
 	slices.SortFunc(imports, bytes.Compare)
 	slices.CompactFunc(imports, bytes.Equal)
@@ -360,7 +364,9 @@ func prepareOperand(operand []byte) string {
 		expr := operand[ix[2]:ix[3]]
 		operand = operand[ix[1]:]
 
+		sb.WriteString("fmt.Sprint(")
 		sb.Write(expr)
+		sb.WriteString(")")
 	}
 	return sb.String()
 }
