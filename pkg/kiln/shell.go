@@ -2,7 +2,6 @@ package kiln
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -11,9 +10,9 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
+// ShellLang represents the shell language used by the kiln package.
+// Warning: Not safe to change concurrently.
 var ShellLang = syntax.LangBash
-
-// TODO: Add global context
 
 // TODO: Maybe use gum from charmbraclet?
 // TODO: Add confirm helper (read Y/N from stdin)
@@ -45,7 +44,7 @@ func RunCmd(cmd string) (string, error) {
 	}
 
 	// TODO: Properly report run errors
-	if err = runner.Run(context.TODO(), parsedCmd); err != nil {
+	if err = runner.Run(GlobalContext, parsedCmd); err != nil {
 		return "", fmt.Errorf("run: %w", err)
 	}
 
@@ -73,7 +72,7 @@ func RunCmdOutput(cmd string) error {
 	}
 
 	// TODO: Properly report run errors
-	if err = runner.Run(context.TODO(), parsedCmd); err != nil {
+	if err = runner.Run(GlobalContext, parsedCmd); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
 
