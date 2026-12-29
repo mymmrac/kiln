@@ -44,11 +44,7 @@ func RunCmd(cmd string) (string, error) {
 }
 
 func MustRunCmd(cmd string) string {
-	output, err := RunCmd(cmd)
-	if err != nil {
-		Exit(err)
-	}
-	return output
+	return MustValue(RunCmd(cmd))
 }
 
 func RunCmdOutput(cmd string) error {
@@ -75,8 +71,5 @@ func RunCmdOutput(cmd string) error {
 }
 
 func MustRunCmdOutput(cmd string) {
-	err := RunCmdOutput(cmd)
-	if err != nil {
-		Exit(err)
-	}
+	Must(RunCmdOutput(cmd))
 }
