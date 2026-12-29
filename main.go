@@ -447,13 +447,18 @@ func prepareOperand(operand []byte) string {
 		}
 
 		if ix[0] > 0 {
+			if sb.Len() > 0 {
+				_, _ = sb.WriteString(" + ")
+			}
 			sb.WriteString(strconv.Quote(string(operand[:ix[0]]))) // Before expression
-			sb.WriteString(" + ")
 		}
 
 		expr := operand[ix[2]:ix[3]]
 		operand = operand[ix[1]:]
 
+		if sb.Len() > 0 {
+			_, _ = sb.WriteString(" + ")
+		}
 		sb.WriteString("fmt.Sprint(")
 		sb.Write(expr)
 		sb.WriteString(")")
