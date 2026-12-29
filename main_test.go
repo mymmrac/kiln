@@ -74,7 +74,7 @@ func TestTransformOpsInlineOperandEnd(t *testing.T) {
 func TestTransformKilnToGoInlineOperandAtEOF(t *testing.T) {
 	t.Parallel()
 
-	generated, err := transformKilnToGo([]byte(`result := >_ printf hi _<`))
+	generated, _, err := transformKilnToGo([]byte(`result := >_ printf hi _<`))
 	require.NoError(t, err)
 
 	assert.True(t, strings.HasSuffix(string(generated), "\n}\n"),
@@ -83,4 +83,51 @@ func TestTransformKilnToGoInlineOperandAtEOF(t *testing.T) {
 	if _, err = parser.ParseFile(token.NewFileSet(), "generated.go", generated, parser.AllErrors); err != nil {
 		require.NoError(t, err, "generated Go does not parse:\n%s", generated)
 	}
+}
+
+func TestTransformKilnToGoVersionedImports(t *testing.T) {
+	t.Parallel()
+
+	generated, packageVersions, err := transformKilnToGo([]byte(`import (
+	alias "example.com/versioned@v1.0.0"
+	alias "example.com/versioned@v1.0.0"
+	alias "example.com/versioned@v1.1.0"
+	_ "example.com/blank@v1.0.0" // "example.com/comment@v9.9.9"
+	. "example.com/dot@v1.0.0"
+)
+// import "example.com/comment@v9.9.9"
+`))
+	require.NoError(t, err)
+
+	generatedString := string(generated)
+	importBlock, _, _ := strings.Cut(generatedString, "var _")
+	assert.Contains(t, importBlock, `alias "example.com/versioned"`)
+	assert.Contains(t, importBlock, `_ "example.com/blank"`)
+	assert.Contains(t, importBlock, `. "example.com/dot"`)
+	assert.NotContains(t, importBlock, `example.com/comment`)
+	assert.NotContains(t, importBlock, `@`)
+	assert.Equal(t, 1, strings.Count(importBlock, `alias "example.com/versioned"`))
+	assert.Equal(t, []string{
+		"example.com/blank@v1.0.0",
+		"example.com/dot@v1.0.0",
+		"example.com/versioned@v1.0.0",
+		"example.com/versioned@v1.1.0",
+	}, packageVersions)
+}
+
+func TestTransformKilnToGoVersionedSingleImport(t *testing.T) {
+	t.Parallel()
+
+	input := strings.Join([]string{
+		`import versioned "example.com/versioned@v1.0.0" // "example.com/comment@v9.9.9"`,
+		"fmt.Println(versioned.Version())",
+		"",
+	}, "\n")
+	generated, packageVersions, err := transformKilnToGo([]byte(input))
+	require.NoError(t, err)
+
+	importBlock, _, _ := strings.Cut(string(generated), "var _")
+	assert.Contains(t, importBlock, `versioned "example.com/versioned"`)
+	assert.NotContains(t, importBlock, `example.com/comment`)
+	assert.Equal(t, []string{"example.com/versioned@v1.0.0"}, packageVersions)
 }

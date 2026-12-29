@@ -21,6 +21,12 @@ Kiln (extension .kl) files are really just simple Go files with few custom behav
 2. All `import` statements (regardless of location) are deduplicated and moved to top level of the file.
 3. Special shell operators (like `>_` or `>@`) translated to shell calls, more on this below.
 
+To request a specific version of a dependency, append `@version` to its import path, for example
+`import "example.com/module@v1.2.3"` or `module "example.com/module@v1.2.3"` in a grouped import. Kiln
+removes the version suffix from the generated Go import and runs `go get` for the requested package
+before `go mod tidy`; Go's normal module version selection rules apply. Imports without a version
+suffix keep the usual `go mod tidy` dependency resolution behavior.
+
 ### :heavy_division_sign: Operators
 
 Custom operators allows translating single line of code into Go code that would actually preform shell call.

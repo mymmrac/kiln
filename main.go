@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"go/scanner"
+	"go/token"
 	"io"
 	"log/slog"
 	"os"
@@ -125,7 +127,7 @@ func run(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("read file: %w", err)
 	}
 
-	goFile, err := transformKilnToGo(kilnFile)
+	goFile, packageVersions, err := transformKilnToGo(kilnFile)
 	if err != nil {
 		return fmt.Errorf("transform Kiln to Go: %w", err)
 	}
@@ -170,6 +172,10 @@ func run(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("go mod edit: %w", err)
 		}
 	}
+	err = resolvePackageVersions(cmd, tmpDir, packageVersions)
+	if err != nil {
+		return err
+	}
 
 	err = runGoCmd(cmd, "-C", tmpDir, "mod", "tidy")
 	if err != nil {
@@ -204,10 +210,23 @@ func run(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-func transformKilnToGo(data []byte) ([]byte, error) {
+func resolvePackageVersions(cmd *cobra.Command, tmpDir string, packageVersions []string) error {
+	if len(packageVersions) == 0 {
+		return nil
+	}
+
+	goGetArgs := append([]string{"-C", tmpDir, "get"}, packageVersions...)
+	if err := runGoCmd(cmd, goGetArgs...); err != nil {
+		return fmt.Errorf("go get: %w", err)
+	}
+
+	return nil
+}
+
+func transformKilnToGo(data []byte) ([]byte, []string, error) {
 	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
 
-	imports, data := extractImports(data)
+	imports, packageVersions, data := extractImports(data)
 
 	buf.WriteString("package main\n")
 	buf.WriteString("\n")
@@ -229,19 +248,19 @@ func transformKilnToGo(data []byte) ([]byte, error) {
 
 	data, err := transformOps(data)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	buf.Write(data)
 	if len(data) > 0 && data[len(data)-1] != '\n' {
 		if _, err = buf.WriteString("\n"); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 
 	buf.WriteString("}\n")
 
-	return buf.Bytes(), nil
+	return buf.Bytes(), packageVersions, nil
 }
 
 const (
@@ -267,14 +286,11 @@ func init() {
 	})
 }
 
-// TODO: Support "module/path@version" syntax
-var (
-	importRegexp       = regexp.MustCompile(`(?m)^import\s*(?:(?:(?:\w+|\.)\s*)?"[^"]*"|\([^)]*\))$`)
-	importModuleRegexp = regexp.MustCompile(`(?:(?:\w+|\.)\s*)?"[^"]+"`)
-)
+var importRegexp = regexp.MustCompile(`(?m)^import\s*(?:(?:(?:\w+|\.)\s*)?"[^"]*"|\([^)]*\))[ \t]*(?://[^\n]*)?$`)
 
-func extractImports(data []byte) ([][]byte, []byte) {
+func extractImports(data []byte) ([][]byte, []string, []byte) {
 	var imports [][]byte
+	var packageVersions []string
 	buf := bytes.NewBuffer(make([]byte, 0, len(data)))
 
 	for {
@@ -288,10 +304,9 @@ func extractImports(data []byte) ([][]byte, []byte) {
 
 		imp := data[ix[0]:ix[1]]
 
-		modules := importModuleRegexp.FindAll(imp, -1)
-		for _, module := range modules {
-			imports = append(imports, bytes.TrimPrefix(module, []byte("import")))
-		}
+		moduleImports, versions := extractImportSpecs(imp)
+		imports = append(imports, moduleImports...)
+		packageVersions = append(packageVersions, versions...)
 
 		data = data[ix[1]:]
 	}
@@ -302,9 +317,72 @@ func extractImports(data []byte) ([][]byte, []byte) {
 	)
 
 	slices.SortFunc(imports, bytes.Compare)
-	slices.CompactFunc(imports, bytes.Equal)
+	imports = slices.CompactFunc(imports, bytes.Equal)
+	slices.Sort(packageVersions)
+	packageVersions = slices.Compact(packageVersions)
 
-	return imports, buf.Bytes()
+	return imports, packageVersions, buf.Bytes()
+}
+
+func extractImportSpecs(declaration []byte) ([][]byte, []string) {
+	declaration = bytes.TrimSpace(bytes.TrimPrefix(bytes.TrimSpace(declaration), []byte("import")))
+	if len(declaration) > 0 && declaration[0] == '(' {
+		declaration = declaration[1 : len(declaration)-1]
+	}
+
+	var importSpecs [][]byte
+	var packageVersions []string
+	var sourceScanner scanner.Scanner
+	file := token.NewFileSet().AddFile("", -1, len(declaration))
+	sourceScanner.Init(file, declaration, nil, 0)
+
+	var previousToken token.Token
+	var previousLiteral string
+	for {
+		_, tok, literal := sourceScanner.Scan()
+		if tok == token.EOF {
+			break
+		}
+
+		if tok == token.STRING {
+			importSpec, moduleVersion := normalizeImportSpec(literal, previousToken, previousLiteral)
+			if importSpec != nil {
+				importSpecs = append(importSpecs, importSpec)
+				if moduleVersion != "" {
+					packageVersions = append(packageVersions, moduleVersion)
+				}
+			}
+		}
+
+		previousToken = tok
+		previousLiteral = literal
+	}
+
+	return importSpecs, packageVersions
+}
+
+func normalizeImportSpec(literal string, aliasToken token.Token, aliasLiteral string) ([]byte, string) {
+	modulePath, err := strconv.Unquote(literal)
+	if err != nil {
+		return nil, ""
+	}
+
+	var alias string
+	switch aliasToken {
+	case token.IDENT:
+		alias = aliasLiteral + " "
+	case token.PERIOD:
+		alias = ". "
+	default:
+	}
+
+	moduleVersion := ""
+	if versionIndex := strings.LastIndexByte(modulePath, '@'); versionIndex >= 0 {
+		moduleVersion = modulePath
+		modulePath = modulePath[:versionIndex]
+	}
+
+	return []byte(alias + strconv.Quote(modulePath)), moduleVersion
 }
 
 func transformOps(data []byte) ([]byte, error) {
