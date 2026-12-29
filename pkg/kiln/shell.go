@@ -13,6 +13,8 @@ import (
 
 var ShellLang = syntax.LangBash
 
+// TODO: Add global context
+
 // SQ returns a shell quoted string representation of the given arguments.
 func SQ(args ...any) string {
 	return MustValue(syntax.Quote(fmt.Sprint(args...), ShellLang))
@@ -36,6 +38,7 @@ func RunCmd(cmd string) (string, error) {
 		return "", fmt.Errorf("create runner: %w", err)
 	}
 
+	// TODO: Properly report run errors
 	if err = runner.Run(context.TODO(), parsedCmd); err != nil {
 		return "", fmt.Errorf("run: %w", err)
 	}
@@ -63,6 +66,7 @@ func RunCmdOutput(cmd string) error {
 		return fmt.Errorf("create runner: %w", err)
 	}
 
+	// TODO: Properly report run errors
 	if err = runner.Run(context.TODO(), parsedCmd); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
@@ -73,3 +77,5 @@ func RunCmdOutput(cmd string) error {
 func MustRunCmdOutput(cmd string) {
 	Must(RunCmdOutput(cmd))
 }
+
+// TODO: Add interactive run
