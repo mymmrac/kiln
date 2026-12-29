@@ -84,6 +84,7 @@ func main() {
 	rootCmd.Flags().Bool("debug", false, "Debug output (even more verbose)")
 	rootCmd.Flags().BoolP("verbose", "V", false, "Verbose output")
 	rootCmd.Flags().BoolP("dry-run", "n", false, "Dry run mode (only compile)")
+	rootCmd.Flags().StringP("dir", "C", "", "Working directory where to run script (defaults to current directory)")
 
 	_ = rootCmd.Flags().MarkHidden("dev")
 
@@ -205,6 +206,10 @@ func run(cmd *cobra.Command, args []string) error {
 	outputCmd.Stderr = cmd.ErrOrStderr()
 	outputCmd.Cancel = func() error {
 		return outputCmd.Process.Signal(os.Interrupt)
+	}
+	if dir := viper.GetString("dir"); dir != "" {
+		slog.DebugContext(ctx, "Setting working directory", "dir", dir)
+		outputCmd.Dir = dir
 	}
 
 	slog.InfoContext(ctx, "Run", "cmd", outputCmd.Path, "args", outputCmd.Args)
