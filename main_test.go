@@ -5,6 +5,9 @@ import (
 	"go/token"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestTransformOpsInlineOperandEnd(t *testing.T) {
@@ -62,12 +65,8 @@ func TestTransformOpsInlineOperandEnd(t *testing.T) {
 			t.Parallel()
 
 			got, err := transformOps([]byte(test.input))
-			if err != nil {
-				t.Fatalf("transformOps() error = %v", err)
-			}
-			if string(got) != test.want {
-				t.Errorf("transformOps() = %q, want %q", got, test.want)
-			}
+			require.NoError(t, err)
+			assert.Equal(t, test.want, string(got))
 		})
 	}
 }
@@ -76,15 +75,12 @@ func TestTransformKilnToGoInlineOperandAtEOF(t *testing.T) {
 	t.Parallel()
 
 	generated, err := transformKilnToGo([]byte(`result := >_ printf hi _<`))
-	if err != nil {
-		t.Fatalf("transformKilnToGo() error = %v", err)
-	}
+	require.NoError(t, err)
 
-	if !strings.HasSuffix(string(generated), "\n}\n") {
-		t.Errorf("generated Go should put the closing brace on a new line:\n%s", generated)
-	}
+	assert.True(t, strings.HasSuffix(string(generated), "\n}\n"),
+		"generated Go should put the closing brace on a new line:\n%s", generated)
 
 	if _, err = parser.ParseFile(token.NewFileSet(), "generated.go", generated, parser.AllErrors); err != nil {
-		t.Fatalf("generated Go does not parse: %v\n%s", err, generated)
+		require.NoError(t, err, "generated Go does not parse:\n%s", generated)
 	}
 }
