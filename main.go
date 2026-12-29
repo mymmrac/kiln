@@ -438,6 +438,8 @@ func transformOps(data []byte) ([]byte, error) {
 // TODO: Add ability to escape `{{` and `}}` in expressions
 var goExpr = regexp.MustCompile(`{{(.*?)}}`)
 
+// TODO: Add support for multi line operands with `\`
+
 func prepareOperand(operand []byte) string {
 	sb := &strings.Builder{}
 	for {

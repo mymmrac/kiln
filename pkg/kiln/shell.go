@@ -19,6 +19,8 @@ var ShellLang = syntax.LangBash
 // TODO: Add confirm helper (read Y/N from stdin)
 // TODO: Add input helper (read from stdin)
 
+// TODO: Add global working directory that can be changed
+
 // SQ returns a shell quoted string representation of the given arguments.
 func SQ(args ...any) string {
 	return MustValue(syntax.Quote(fmt.Sprint(args...), ShellLang))
