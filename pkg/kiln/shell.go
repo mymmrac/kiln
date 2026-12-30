@@ -37,7 +37,9 @@ func SQ(args ...any) string {
 }
 
 // Confirm asks the user a yes/no question.
-func Confirm(prompt string, defaultValue bool) bool { //revive:disable-next-line:flag-parameter
+func Confirm(prompt string, optionalDefaultValue ...bool) bool { //revive:disable-next-line:flag-parameter
+	defaultValue := len(optionalDefaultValue) > 0 && optionalDefaultValue[0]
+
 	hint := "[y/N]"
 	if defaultValue {
 		hint = "[Y/n]"
@@ -63,7 +65,12 @@ func Confirm(prompt string, defaultValue bool) bool { //revive:disable-next-line
 }
 
 // Input asks the user for a string input (one line).
-func Input(prompt, defaultValue string) string {
+func Input(prompt string, optionalDefaultValue ...string) string {
+	var defaultValue string
+	if len(optionalDefaultValue) > 0 {
+		defaultValue = optionalDefaultValue[0]
+	}
+
 	if defaultValue == "" {
 		_, _ = fmt.Fprintf(os.Stderr, "%s ", prompt)
 	} else {
