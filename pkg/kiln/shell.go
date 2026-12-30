@@ -38,10 +38,11 @@ func SQ(args ...any) string {
 type RunCmdOption func(opt *RunCmdOptions)
 
 type RunCmdOptions struct {
-	Context     context.Context
-	ShellLang   syntax.LangVariant
-	WorkingDir  string
-	Interactive bool
+	Context       context.Context
+	ShellLang     syntax.LangVariant
+	WorkingDir    string
+	Interactive   bool
+	CaptureStderr bool
 
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -50,13 +51,14 @@ type RunCmdOptions struct {
 
 func DefaultRunCmdOptions() RunCmdOptions {
 	return RunCmdOptions{
-		Context:     GlobalContext,
-		ShellLang:   DefaultShellLang,
-		WorkingDir:  DefaultWorkingDir,
-		Interactive: false,
-		Stdin:       nil,
-		Stdout:      io.Discard,
-		Stderr:      io.Discard,
+		Context:       GlobalContext,
+		ShellLang:     DefaultShellLang,
+		WorkingDir:    DefaultWorkingDir,
+		Interactive:   false,
+		CaptureStderr: true,
+		Stdin:         nil,
+		Stdout:        io.Discard,
+		Stderr:        io.Discard,
 	}
 }
 
@@ -73,21 +75,52 @@ func RunCmd(cmd string, opts ...RunCmdOption) error {
 		return fmt.Errorf("parse cmd: %w", err)
 	}
 
+	stderrBuf := bytes.NewBuffer(nil)
+	var stderr io.Writer
+	if opt.CaptureStderr {
+		stderr = io.MultiWriter(opt.Stderr, stderrBuf)
+	} else {
+		stderr = opt.Stderr
+	}
+
 	runner, err := interp.New(
 		interp.Interactive(opt.Interactive),
-		interp.StdIO(opt.Stdin, opt.Stdout, opt.Stderr),
+		interp.StdIO(opt.Stdin, opt.Stdout, stderr),
 		interp.Dir(opt.WorkingDir),
 	)
 	if err != nil {
 		return fmt.Errorf("create runner: %w", err)
 	}
 
-	// TODO: Properly report run errors
 	if err = runner.Run(opt.Context, parsedCmd); err != nil {
-		return fmt.Errorf("run cmd: %w", err)
+		err = fmt.Errorf("run cmd: %w", err)
+		if opt.CaptureStderr {
+			return withRunCmdStderr(err, stderrBuf.Bytes())
+		}
+		return err
 	}
 
 	return nil
+}
+
+type runCmdError struct {
+	err    error
+	stderr []byte
+}
+
+func (e *runCmdError) Error() string {
+	return e.err.Error()
+}
+
+func (e *runCmdError) Unwrap() error {
+	return e.err
+}
+
+func withRunCmdStderr(err error, stderr []byte) error {
+	if len(stderr) == 0 {
+		return err
+	}
+	return &runCmdError{err: err, stderr: stderr}
 }
 
 func concatOpts(opt RunCmdOption, opts []RunCmdOption) []RunCmdOption {
@@ -114,6 +147,7 @@ func RunCmdWithStdoutStderr(cmd string, opts ...RunCmdOption) error {
 	return RunCmd(cmd, concatOpts(func(opt *RunCmdOptions) {
 		opt.Stdout = os.Stdout
 		opt.Stderr = os.Stderr
+		opt.CaptureStderr = false
 	}, opts)...)
 }
 

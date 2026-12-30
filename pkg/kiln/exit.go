@@ -50,6 +50,10 @@ func HandleExit() {
 		return
 	}
 
+	if runErr, hasRunErr := errors.AsType[*runCmdError](err); hasRunErr {
+		_, _ = os.Stderr.Write(runErr.stderr)
+	}
+
 	exitStatus, ok := errors.AsType[interp.ExitStatus](err)
 	if !ok {
 		_, _ = fmt.Fprintln(os.Stderr, err.Error())
