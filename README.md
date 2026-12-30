@@ -13,6 +13,8 @@ scripts with no additional setup.
 go install github.com/mymmrac/kiln@latest
 ```
 
+Kiln also comes with `./skills/kiln-script`, use it with AI agents to write scripts.
+
 ## :jigsaw: Usage
 
 Kiln (extension .kl) files are really just simple Go files with few custom behaviors and operators:
@@ -50,8 +52,10 @@ Supported operators:
 - `>@` - `func(string)` - performs shell call and prints stdout and stderr into respective outputs
 - `>@!` - `func(string) error` same as above, but returns error instead of exiting
 
-All operator operands end at a newline by default. End an operand line with `\` to continue it on the next physical line;
-the backslash and line break are removed. An even number of trailing backslashes does not continue the operand. To end an
+All operator operands end at a newline by default. End an operand line with `\` to continue it on the next physical
+line;
+the backslash and line break are removed. An even number of trailing backslashes does not continue the operand. To end
+an
 operand inline and continue with Go code on the same line, use `_<`:
 
 ```kiln
