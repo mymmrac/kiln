@@ -1,8 +1,10 @@
 package kiln
 
 import (
+	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,19 +22,71 @@ var DefaultShellLang = syntax.LangBash
 // Warning: Not safe to change concurrently.
 var DefaultWorkingDir string
 
+//nolint:gochecknoglobals // A shared reader retains input buffered beyond a line.
+var inputReader = bufio.NewReader(os.Stdin)
+
 // Cd changes default working directory to the given directory.
 // Warning: Not safe to change concurrently.
 func Cd(dir string) {
 	DefaultWorkingDir = dir
 }
 
-// TODO: Maybe use gum from charmbraclet?
-// TODO: Add confirm helper (read Y/N from stdin)
-// TODO: Add input helper (read from stdin)
-
 // SQ returns a shell quoted string representation of the given arguments.
 func SQ(args ...any) string {
 	return MustValue(syntax.Quote(fmt.Sprint(args...), DefaultShellLang))
+}
+
+// Confirm asks the user a yes/no question.
+func Confirm(prompt string, defaultValue bool) bool { //revive:disable-next-line:flag-parameter
+	hint := "[y/N]"
+	if defaultValue {
+		hint = "[Y/n]"
+	}
+
+	for {
+		_, _ = fmt.Fprintf(os.Stderr, "%s %s ", prompt, hint)
+		answer, err := readInputLine()
+		if errors.Is(err, io.EOF) {
+			return defaultValue
+		}
+		Must(err)
+
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "y", "yes":
+			return true
+		case "n", "no":
+			return false
+		case "":
+			return defaultValue
+		}
+	}
+}
+
+// Input asks the user for a string input (one line).
+func Input(prompt, defaultValue string) string {
+	if defaultValue == "" {
+		_, _ = fmt.Fprintf(os.Stderr, "%s ", prompt)
+	} else {
+		_, _ = fmt.Fprintf(os.Stderr, "%s [%s] ", prompt, defaultValue)
+	}
+
+	input, err := readInputLine()
+	if err != nil && !errors.Is(err, io.EOF) {
+		Must(fmt.Errorf("read input: %w", err))
+	}
+	if input == "" {
+		return defaultValue
+	}
+
+	return input
+}
+
+func readInputLine() (string, error) {
+	line, err := inputReader.ReadString('\n')
+	if withoutNewline, found := strings.CutSuffix(line, "\n"); found {
+		line, _ = strings.CutSuffix(withoutNewline, "\r")
+	}
+	return line, err
 }
 
 type RunCmdOption func(opt *RunCmdOptions)
