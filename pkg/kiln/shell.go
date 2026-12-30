@@ -110,6 +110,7 @@ type RunCmdOptions struct {
 	Stderr io.Writer
 }
 
+// DefaultRunCmdOptions returns the default options for running shell commands.
 func DefaultRunCmdOptions() RunCmdOptions {
 	return RunCmdOptions{
 		Context:       GlobalContext,
@@ -123,6 +124,7 @@ func DefaultRunCmdOptions() RunCmdOptions {
 	}
 }
 
+// RunCmd parses and runs a shell command with the provided options.
 func RunCmd(cmd string, opts ...RunCmdOption) error {
 	opt := DefaultRunCmdOptions()
 	for _, optFn := range opts {
@@ -169,10 +171,12 @@ type runCmdError struct {
 	stderr []byte
 }
 
+// Error returns the wrapped command error message.
 func (e *runCmdError) Error() string {
 	return e.err.Error()
 }
 
+// Unwrap returns the wrapped command error.
 func (e *runCmdError) Unwrap() error {
 	return e.err
 }
@@ -188,6 +192,7 @@ func concatOpts(opt RunCmdOption, opts []RunCmdOption) []RunCmdOption {
 	return append([]RunCmdOption{opt}, opts...)
 }
 
+// RunCmdWithOutput runs a shell command and returns its combined output.
 func RunCmdWithOutput(cmd string, opts ...RunCmdOption) (string, error) {
 	out := bytes.NewBuffer(nil)
 	err := RunCmd(cmd, concatOpts(func(opt *RunCmdOptions) {
@@ -200,10 +205,12 @@ func RunCmdWithOutput(cmd string, opts ...RunCmdOption) (string, error) {
 	return strings.TrimSuffix(out.String(), "\n"), nil
 }
 
+// MustRunCmdWithOutput runs a shell command and exits on error, returning its combined output.
 func MustRunCmdWithOutput(cmd string, opts ...RunCmdOption) string {
 	return MustValue(RunCmdWithOutput(cmd, opts...))
 }
 
+// RunCmdWithStdoutStderr runs a shell command and streams its output to standard streams.
 func RunCmdWithStdoutStderr(cmd string, opts ...RunCmdOption) error {
 	return RunCmd(cmd, concatOpts(func(opt *RunCmdOptions) {
 		opt.Stdout = os.Stdout
@@ -212,6 +219,7 @@ func RunCmdWithStdoutStderr(cmd string, opts ...RunCmdOption) error {
 	}, opts)...)
 }
 
+// MustRunCmdWithStdoutStderr runs a shell command, streams its output, and exits on error.
 func MustRunCmdWithStdoutStderr(cmd string, opts ...RunCmdOption) {
 	Must(RunCmdWithStdoutStderr(cmd, opts...))
 }

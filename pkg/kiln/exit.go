@@ -12,20 +12,24 @@ type ExitError struct {
 	error
 }
 
+// Unwrap returns the error passed to Exit.
 func (e *ExitError) Unwrap() error {
 	return e.error
 }
 
+// Exit panics with an ExitError that HandleExit can process.
 func Exit(err error) {
 	panic(&ExitError{err})
 }
 
+// Must calls Exit when err is non-nil.
 func Must(err error) {
 	if err != nil {
 		Exit(err)
 	}
 }
 
+// MustValue calls Exit when err is non-nil and otherwise returns value.
 func MustValue[T any](value T, err error) T {
 	if err != nil {
 		Exit(err)
@@ -33,6 +37,8 @@ func MustValue[T any](value T, err error) T {
 	return value
 }
 
+// HandleExit handles an Exit panic; defer it from main to exit with its status.
+// Note: Automatically added by Kiln when script is created.
 func HandleExit() {
 	recovered := recover()
 	if recovered == nil {

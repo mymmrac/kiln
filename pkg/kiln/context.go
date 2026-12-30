@@ -11,6 +11,8 @@ import (
 // Warning: Not safe to change concurrently.
 var GlobalContext = context.Background()
 
+// GlobalContextGraceful cancels GlobalContext on the first shutdown signal and exits on a second.
+// Note: Automatically added by Kiln when script is created.
 func GlobalContextGraceful() {
 	signals := make(chan os.Signal, 1)
 	signal.Notify(signals, syscall.SIGINT, syscall.SIGTERM)
